@@ -1,98 +1,156 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# KirayaKavach API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+NestJS backend for **KirayaKavach**, an AI rental agreement red-flag scanner for Indian residential tenancies. It reads a rental agreement PDF clause by clause, rates the risk of each clause with an LLM, and links risky clauses to the relevant tenancy law text using embeddings-based retrieval.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+**Live app:** https://kirayakavach.vercel.app
+**API:** https://kirayakavach-api.onrender.com
+**Frontend repo:** https://github.com/Jayaraj-BS/Kirayakavach-Angular
 
-## Description
+> Information tool only, not legal advice. The law text currently loaded is **sample data** and will be replaced with official sections.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## What it does
 
-## Project setup
+1. Accepts a PDF upload and extracts its text
+2. Checks that the document is actually a residential rental agreement, and rejects it otherwise
+3. Splits the text into individual clauses
+4. Analyses each clause with an LLM using **structured JSON output** (type, risk level, plain-English explanation, why risky, suggested change)
+5. For amber and red clauses, retrieves the most relevant law section by semantic search and attaches it as a citation, only if the match score passes a threshold
 
-```bash
-$ npm install
+## Architecture
+
+```mermaid
+flowchart LR
+  A[PDF upload] --> B[Text extraction]
+  B --> C{Is it a rental agreement?}
+  C -- No --> X[Reject with message]
+  C -- Yes --> D[Clause splitting]
+  D --> E[LLM: classify and rate each clause]
+  E --> F{Amber or red?}
+  F -- Yes --> G[Embedding search over law text]
+  G --> H[Attach law reference]
+  F -- No --> I[Result]
+  H --> I
 ```
 
-## Compile and run the project
+## Tech stack
 
-```bash
-# development
-$ npm run start
+- NestJS, TypeScript
+- OpenAI API: chat completions with JSON schema output, `text-embedding-3-small` embeddings
+- `pdf-parse` for text extraction
+- In-memory vector search (cosine similarity) with embeddings cached to disk
+- `@nestjs/throttler` for rate limiting, `@nestjs/config` for environment config
 
-# watch mode
-$ npm run start:dev
+## API
 
-# production mode
-$ npm run start:prod
+### `GET /`
+Health check. Returns `{ "status": "ok", "service": "KirayaKavach API" }`.
+
+### `POST /scanner/upload`
+Multipart form upload, field name `file`, PDF only, max 5 MB.
+
+Example response (shortened):
+
+```json
+{
+  "pages": 3,
+  "summary": { "red": 2, "amber": 1, "green": 7 },
+  "clauses": [
+    {
+      "id": 4,
+      "label": "Clause 3",
+      "text": "The Tenant shall pay a security deposit of six months' rent...",
+      "analysis": {
+        "clause_type": "security_deposit",
+        "risk_level": "red",
+        "explanation": "...",
+        "why_risky": "...",
+        "suggested_change": "..."
+      },
+      "law_reference": {
+        "source": "sample-rent-act",
+        "section": "Section 1",
+        "text": "...",
+        "score": 0.62
+      }
+    }
+  ]
+}
 ```
 
-## Run tests
+Errors return a `message` field, for example when the file is not a PDF, has no readable text, or is not a rental agreement.
+
+## Project structure
+
+```
+src/
+├── llm/          LLM client, prompts, JSON schemas (shared)
+├── retrieval/    law ingestion, embeddings, similarity search (shared)
+├── scanner/      upload endpoint, clause splitting, analysis pipeline
+└── app.module.ts
+data/
+└── law/          law text files, one section per line starting with "12. "
+```
+
+`llm` and `retrieval` are separate modules so other projects can reuse them.
+
+## Run locally
+
+Requires Node.js 20+ and an OpenAI API key.
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+git clone https://github.com/Jayaraj-BS/Kirayakavach-API.git
+cd Kirayakavach-API
+npm install
+cp .env.example .env     # then add your key
+npm run start:dev
 ```
+
+The API runs on `http://localhost:3000`. On startup, the law files in `data/law/` are embedded once and cached in `data/cache/` (git-ignored).
+
+### Environment variables
+
+| Variable | Description |
+|---|---|
+| `OPENAI_API_KEY` | Your OpenAI API key (required) |
+| `OPENAI_MODEL` | Chat model name, for example `gpt-4o-mini` |
+| `FRONTEND_URL` | Allowed CORS origin, no trailing slash |
+| `PORT` | Set automatically by most hosts, defaults to 3000 |
+
+Never commit `.env`. Only `.env.example` is tracked.
 
 ## Deployment
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+Deployed on Render as a Web Service.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+- Build command: `npm install --include=dev && npm run build`
+- Start command: `npm run start:prod`
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
+The free tier sleeps when idle, so the first request after a pause can take about a minute.
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+## Safeguards
 
-## Resources
+- Rate limit: 5 requests per minute per IP
+- 5 MB upload limit, PDF only
+- Non-rental documents are rejected instead of analysed
+- Law citations come only from loaded text, and are dropped when the match score is below a threshold
+- Uploaded files are processed in memory and not saved to disk by this app. Extracted text is sent to the OpenAI API for analysis.
 
-Check out a few resources that may come in handy when working with NestJS:
+## Roadmap
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+- [ ] Replace sample law text with official sections (Karnataka Rent Act, Model Tenancy Act 2021)
+- [ ] Mask personal data (names, addresses, ID numbers) before LLM analysis
+- [ ] Evaluation set of sample agreements with measured accuracy and false-positive rate
+- [ ] OCR for scanned PDFs
+- [ ] Token, cost and latency logging
 
-## Support
+## Limitations
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+- English, text-based PDFs only
+- The LLM can over-flag or miss clauses, so treat results as a first pass
+- Current law references are placeholders until official text is loaded
 
-## Stay in touch
+## Author
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+**Jayaraj BS**: 
+[LinkedIn](https://www.linkedin.com/in/jayaraj-bs/)
+[GitHub](https://github.com/Jayaraj-BS)

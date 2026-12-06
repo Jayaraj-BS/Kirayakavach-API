@@ -1,0 +1,17 @@
+ACADEMICS - M.TECH SYLLABUS
+
+The M.Tech program spans 4 semesters. Below is the complete subject list for each semester.
+
+SEMESTER 1 SUBJECTS
+The first semester of M.Tech includes the following subjects:
+Artificial Intelligence (MCS101), Data Science and Management (MCS102), Data Structures & Algorithms for Problem Solving (MCS103), Advanced Software Engineering (MCS104E), Internet of Things (MCS105D), Algorithms & AI Laboratory (MCSL106)
+
+SEMESTER 2 SUBJECTS
+Add your 2nd semester subjects here in the same format.
+
+SEMESTER 3 SUBJECTS
+Add your 3rd semester subjects here in the same format.
+
+SEMESTER 4 SUBJECTS
+The final semester is primarily focused on Project Work and Seminar presentations.
+Add your 4th semester subjects here in the same format.

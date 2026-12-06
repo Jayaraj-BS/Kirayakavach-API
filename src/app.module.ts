@@ -11,12 +11,15 @@ import { LlmController } from './llm/llm.controller';
 import { LlmService } from './llm/llm.service';
 import { RetrievalController } from './retrieval/retrieval.controller';
 import { RetrievalService } from './retrieval/retrieval.service';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { APP_GUARD } from '@nestjs/core';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 5 }]), // 5 requests/min per IP
   ],
   controllers: [AppController, ScannerController, LlmController, RetrievalController],
-  providers: [AppService, ScannerService, LlmService, RetrievalService],
+  providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }, ScannerService, LlmService, RetrievalService],
 })
-export class AppModule {}
+export class AppModule { }
